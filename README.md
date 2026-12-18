@@ -58,7 +58,7 @@ Web：
 - 新浪 K 线接口：`https://quotes.sina.cn/...`
 - 腾讯前复权 K 线：`https://web.ifzq.gtimg.cn/...`
 - 腾讯实时快照：`https://qt.gtimg.cn/...`
-- 网页图表库 ECharts：`https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js`
+- 网页图表库 ECharts 5.5.1：`https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js`
 
 开源许可证只授予本仓库代码的许可，不代表授予第三方行情数据、CDN 资源或
 ECharts 的再分发权。行情数据来自新浪 / 腾讯公开接口，具体可再分发范围
