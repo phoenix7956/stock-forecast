@@ -61,14 +61,15 @@ Web：
 - 网页图表库 ECharts：`https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js`
 
 开源许可证只授予本仓库代码的许可，不代表授予第三方行情数据、CDN 资源或
-ECharts 的再分发权。使用前请自行核对相关数据服务条款，并保留 ECharts 的
-许可证与署名要求（MIT，见 ECharts 项目官方仓库）。
+ECharts 的再分发权。行情数据来自新浪 / 腾讯公开接口，具体可再分发范围
+以对应数据服务条款为准；本项目不保证这些接口的持续可用性、数据所有权
+或第三方权利。ECharts 为 MIT License，当前网页固定加载 `5.5.1`；再分发
+ECharts 时请遵循其许可证与署名要求。
 
 ## 第三方组件
-
-- ECharts：MIT License，通过 `web/index.html` 从 jsDelivr 加载。
+- ECharts 5.5.1：MIT License，通过 `web/index.html` 从 jsDelivr 加载。
 - Rust 依赖：见 `Cargo.lock`，许可证由各自上游决定。
 
 ## 免责声明
-
-本工具用于技术研究与个人学习，不是投资建议。任何交易决策及其后果由使用者自行承担。
+本工具用于技术研究与个人学习，不是投资建议。使用本项目、调用行情接口、
+基于本项目做出的任何交易决策及其后果，均由使用者自行承担。
