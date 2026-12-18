@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>持仓 10 日走势预测</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161a22; --panel2:#1c2230; --line:#2a3140;
+    --tx:#e6e9f0; --tx2:#8b93a7; --up:#ef4444; --dn:#22c55e;
+    --p25:#60a5fa; --p50:#e5e7eb; --p75:#eab308; --accent:#2563eb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  header{padding:18px 24px 10px;border-bottom:1px solid var(--line);
+    display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--tx2);font-size:12px}
+  .hbtns{display:flex;gap:8px;align-items:center}
+  .hbtns button{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+    border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .hbtns button:hover{border-color:#3a4658}
+  .status{padding:8px 24px;color:var(--tx2);font-size:13px;min-height:20px}
+  /* ---- 指数恐慌择时面板 ---- */
+  .fearwrap{padding:14px 24px 6px;border-bottom:1px solid var(--line)}
+  .fearhead{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+  .fearhead h2{font-size:14px;font-weight:650;margin:0}
+  .fearhead .fnote{font-size:11px;color:var(--tx2)}
+  .feargrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+  .fcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .fcard .top{display:flex;justify-content:space-between;align-items:center}
+  .fcard .nm{font-weight:600;font-size:13px}
+  .fcard .badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+  .fcard .mid{display:flex;gap:14px;margin-top:6px;font-size:12px;color:var(--tx2);flex-wrap:wrap}
+  .fcard .mid b{color:var(--tx);font-size:15px;font-weight:650}
+  .fspark{height:52px;margin-top:6px}
+  .fstat{font-size:11px;color:var(--tx2);margin-top:4px;line-height:1.6}
+  .status.err{color:#f87171}
+
+  /* ---- 总览卡片条 ---- */
+  .summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+    gap:10px;padding:14px 24px 4px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:10px 14px;cursor:pointer;transition:border-color .15s}
+  .card:hover{border-color:#3a4658}
+  .card .nm{font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+  .card .nm .cd{color:var(--tx2);font-size:11px;font-weight:400}
+  .card .px{font-size:20px;font-weight:650;margin:2px 0}
+  .card .row2{display:flex;justify-content:space-between;font-size:12px;color:var(--tx2)}
+  .card .row2 b{font-weight:600}
+  .up{color:var(--up)} .dn{color:var(--dn)} .flat{color:var(--tx2)}
+  .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+  .tag.weak{color:#fca5a5;border-color:#7f2d2d;background:#2a1518}
+  .tag.mid{color:#fcd34d;border-color:#715c17;background:#241d0e}
+  .tag.strong{color:#86efac;border-color:#166534;background:#0f2417}
+
+  /* ---- 持仓编辑器 ---- */
+  .editor{padding:12px 24px 4px}
+  .editor .bar{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+  .editor input{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+    border-radius:6px;padding:5px 9px;font-size:13px;width:100px}
+  .editor input.code{width:90px}
+  .editor button{background:var(--panel2);border:1px solid var(--line);color:var(--tx);
+    border-radius:6px;padding:5px 12px;font-size:13px;cursor:pointer}
+  .editor button:hover{border-color:#3a4658}
+  .editor button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .editor button.danger{color:#f87171}
+  .editor .hint{color:var(--tx2);font-size:11px}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:5px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  thead th{color:var(--tx2);font-weight:500;font-size:12px}
+  .ed-table input{width:110px}
+  .ed-table input.code{width:90px}
+  .ed-table .rowdel{color:var(--tx2);cursor:pointer;padding:0 4px}
+  .ed-table .rowdel:hover{color:#f87171}
+  details.ed-toggle summary{cursor:pointer;color:var(--tx2);font-size:13px;user-select:none;list-style:none}
+  details.ed-toggle summary::before{content:'▸ ';font-size:11px}
+  details.ed-toggle[open] summary::before{content:'▾ '}
+
+  /* ---- 图表卡片 ---- */
+  .charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));
+    gap:16px;padding:16px 24px}
+  .chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .chart .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .chart h3{margin:0;font-size:15px;display:flex;align-items:baseline;gap:8px}
+  .chart h3 .cd{color:var(--tx2);font-size:12px;font-weight:400}
+  .chart-rm{cursor:pointer;color:var(--tx2);font-size:14px;padding:2px 4px}
+  .chart-rm:hover{color:#f87171}
+  .vtabs{display:flex;gap:4px}
+  .vtabs button{background:transparent;border:1px solid var(--line);color:var(--tx2);
+    border-radius:6px;padding:2px 10px;font-size:12px;cursor:pointer}
+  .vtabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .vlabel{font-size:11px;color:var(--tx2);margin:4px 0 0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}
+  .chip{font-size:11px;color:var(--tx2);background:var(--panel2);border:1px solid var(--line);
+    border-radius:6px;padding:2px 8px}
+  .chip b{color:var(--tx);font-weight:600}
+  .cv{height:320px}
+  .prob{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:8px}
+  .prob .pc{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    padding:6px 8px;text-align:center}
+  .prob .pc .k{font-size:10px;color:var(--tx2)}
+  .prob .pc .v{font-size:14px;font-weight:650;margin-top:1px}
+  .trend{font-size:12px;color:var(--tx2);margin-top:8px;line-height:1.7}
+  .trend span{margin-right:14px}
+  .foot{color:var(--tx2);font-size:11px;padding:0 24px 24px;line-height:1.8}
+  .foot b{font-weight:600}
+  @media (max-width:640px){.charts{grid-template-columns:1fr;padding:12px}.cv{height:260px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>持仓 · 未来 <span id="ndays">10</span> 个交易日走势预测</h1>
+    <div class="sub">数据源: 腾讯行情 (前复权日 K + 实时快照) · 蒙特卡洛 3 模型对照 · <span id="baseline-sub"></span></div>
+  </div>
+  <div class="hbtns">
+    <div class="vtabs" id="dtabs">
+      <button data-d="10" class="on">10 日</button>
+      <button data-d="20">20 日</button>
+    </div>
+    <button onclick="load();loadFear()">↻ 刷新重算</button>
+  </div>
+</header>
+
+<div class="fearwrap" id="fearwrap">
+  <div class="fearhead">
+    <h2>指数恐慌择时（仅适用指数 / ETF）</h2>
+    <span class="fnote">RSI14 ≤ 30 = 恐慌区（历史胜率见各卡）· ≤ 25 = 极度恐慌 · ≥ 70 = 贪婪 · 统计规律非投资建议，分批介入 · 个股不适用</span>
+  </div>
+  <div class="feargrid" id="feargrid"></div>
+</div>
+
+<div class="status" id="status">加载中…（拉取行情 + 每只 2 万条蒙特卡洛路径，约需几秒）</div>
+
+<div class="summary" id="summary"></div>
+
+<div class="editor">
+  <div class="bar">
+    <input id="e-code" class="code" placeholder="代码 如 300715">
+    <input id="e-name" placeholder="名称">
+    <button onclick="addRow()">+ 添加</button>
+    <span class="hint">添加后立即写回 holdings.csv 并重算 · 删除点图表卡片右上角 ✕ · 代码: 3/0/1 开头=sz, 6/5 开头=sh（支持 ETF，如 588090）</span>
+  </div>
+</div>
+
+<div class="charts" id="charts"></div>
+
+<div class="foot">
+  三档情景（同出主推模型）：<b style="color:#60a5fa">A=悲观</b> P25收盘 · <b style="color:#e5e7eb">B=中性</b> P50收盘 · <b style="color:#eab308">C=乐观</b> P75收盘 ·
+  每档虚线=当日最高、点线=当日最低（与收盘同分位自洽） ·
+  阴影 = P25~P75 区间 · 水平线 = 基线收盘与 ±1×ATR 关键位 ·
+  模型口径：OU 锚定基线 + β×指数 + 厚尾t + GARCH(1,1) 波动 + 涨跌停（回测标定）
+</div>
+
+<script>
+let DATA=null;
+let CHARTS=[];          // 活动 echarts 实例, 重渲染前统一 dispose
+let ED_ROWS=[];         // 编辑面板的持仓行 (内存态, 保存前可改)
+let VARIANT={};         // code -> 'A'/'B'/'C', 每只独立的模型切换
+let DAYS=10;            // 预测天数 (10/20 切换)
+
+// 天数切换
+document.querySelectorAll('#dtabs button').forEach(b=>{
+  b.onclick=()=>{
+    DAYS=+b.dataset.d;
+    document.querySelectorAll('#dtabs button').forEach(x=>x.classList.toggle('on',x===b));
+    $('ndays').textContent=DAYS;
+    load();
+  };
+});
+
+const $=id=>document.getElementById(id);
+let FEAR_CHARTS=[];     // 恐慌面板迷你图（独立管理, 不随个股图表 dispose）
+const ZONE_STYLE={'极度恐慌':['#f59e0b','#3a2e05'],'恐慌':['#eab308','#3a2e05'],
+                  '贪婪':['#ef4444','#3a0a0a'],'中性':['#8b93a7','#1c2230']};
+async function loadFear(){
+  const g=$('feargrid');
+  FEAR_CHARTS.forEach(c=>c.dispose()); FEAR_CHARTS=[];
+  try{
+    const r=await fetch('/api/fear');
+    const d=await r.json();
+    if(d.error){g.innerHTML=`<div class="fstat">恐慌指标加载失败: ${esc(d.error)}</div>`;return;}
+    g.innerHTML='';
+    d.indices.forEach((f)=>{
+      const zs=ZONE_STYLE[f.zone]||ZONE_STYLE['中性'];
+      const fg=zs[0], bg=zs[1];
+      const s=f.stats.find(x=>x.thr===30&&x.h===20);
+      const b=f.base.find(x=>x.h===20);
+      const card=document.createElement('div'); card.className='fcard';
+      card.innerHTML=`
+        <div class="top"><span class="nm">${esc(f.name)} <span style="color:var(--tx2);font-weight:400;font-size:11px">${esc(f.code)}</span></span>
+          <span class="badge" style="color:${fg};background:${bg};border:1px solid ${fg}66">${esc(f.zone)}</span></div>
+        <div class="mid">
+          <span>RSI14 <b style="color:${fg}">${fmt(f.rsi14,1)}</b></span>
+          <span>距年线 <b class="${cls(f.dev_ma250_pct)}">${f.dev_ma250_pct>=0?'+':''}${fmt(f.dev_ma250_pct,1)}%</b></span>
+          <span>收盘 <b>${fmt(f.close,2)}</b></span>
+        </div>
+        <div class="fspark"></div>
+        <div class="fstat">RSI≤30 后 20 日：胜率 <b style="color:${fg}">${s?fmt(s.win,0)+'%':'—'}</b> · 均值 ${s?(s.mean>=0?'+':'')+fmt(s.mean,1)+'%':'—'}（n=${s?s.n:0}） · 基准胜率 ${b?fmt(b.win,0)+'%':'—'} · 截至 ${esc(f.date)}</div>`;
+      g.appendChild(card);
+      const ch=echarts.init(card.querySelector('.fspark'),'dark');
+      FEAR_CHARTS.push(ch);
+      ch.setOption({backgroundColor:'transparent',animationDuration:300,
+        grid:{left:0,right:0,top:4,bottom:0},
+        xAxis:{type:'category',data:f.spark.dates,show:false},
+        yAxis:{min:0,max:100,show:false},
+        series:[{type:'line',data:f.spark.rsi,smooth:true,symbol:'none',z:3,
+          lineStyle:{width:1.5,color:fg},areaStyle:{color:fg+'22'},
+          markLine:{silent:true,symbol:'none',data:[
+            {yAxis:30,lineStyle:{color:'#eab30888',type:'dashed',width:1}},
+            {yAxis:70,lineStyle:{color:'#ef444488',type:'dashed',width:1}}]}}]},{notMerge:true});
+    });
+  }catch(e){
+    g.innerHTML=`<div class="fstat">恐慌指标加载失败: ${esc(e.message)}</div>`;
+  }
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=2)=>(x==null||isNaN(x))?'—':(+x).toFixed(d);
+const pct=(x,d=1)=>(x==null||isNaN(x))?'—':(x*100).toFixed(d)+'%';
+const signPct=(x,d=1)=>(x==null||isNaN(x))?'—':((x>=0?'+':'')+(x*100).toFixed(d)+'%');
+const cls=v=>v>0?'up':(v<0?'dn':'flat');
+
+async function load(){
+  const st=$('status');
+  st.className='status';
+  st.textContent='加载中…（拉取行情 + 每只 2 万条蒙特卡洛路径，约需几秒）';
+  CHARTS.forEach(c=>c.dispose()); CHARTS=[];
+  try{
+    const r=await fetch('/api/forecast?days='+DAYS);
+    DATA=await r.json();
+    if(DATA.error){st.className='status err';st.textContent='预测失败: '+DATA.error;return;}
+    const m=DATA.meta;
+    $('baseline-sub').textContent='基线日 '+(DATA.forecasts[0]?.baseline_date||'—');
+    st.textContent=`已加载 ${m.n_ok}/${m.n_holdings} 只 · 基线日 ${DATA.forecasts[0]?.baseline_date||'—'} · ${m.mc} 路径 × 3 模型 · seed ${m.seed} · ${new Date().toLocaleTimeString('zh-CN')}`;
+    if(m.errors&&m.errors.length)st.textContent+=' · 失败: '+m.errors.join('; ');
+    renderSummary();
+    renderEditor();
+    renderCharts();
+  }catch(e){
+    st.className='status err';st.textContent='请求 /api/forecast 失败: '+e;
+  }
+}
+
+// ---- 总览卡片条 ----
+function trendTag(f){
+  const t=f.trend||{};
+  if(t.above_ma20&&t.above_ma60)return['strong','强势'];
+  if(!t.above_ma20&&!t.above_ma60)return['weak','偏弱'];
+  return['mid','震荡'];
+}
+function renderSummary(){
+  const w=$('summary'); w.innerHTML='';
+  DATA.forecasts.forEach((f,i)=>{
+    const p=f.prob||{};
+    const ret=p.exp_return_pct!=null?p.exp_return_pct/100:null;
+    const [tc,tt]=trendTag(f);
+    const d=document.createElement('div');d.className='card';
+    d.innerHTML=`
+      <div class="nm"><span>${esc(f.name)}</span><span class="cd">${esc(f.code)}</span></div>
+      <div class="px">${fmt(f.latest_close)}</div>
+      <div class="row2"><span>${DAYS}日预期 <b class="${cls(ret)}">${ret==null?'—':(ret>=0?'+':'')+fmt(p.exp_return_pct)+'%'}</b></span>
+      <span class="tag ${tc}">${tt}</span></div>
+      <div class="row2" style="margin-top:2px"><span>涨概率 <b class="${p.p_close_up>=0.5?'up':'dn'}">${pct(p.p_close_up,0)}</b></span>
+      <span>σ日 ${pct(f.sigma_daily)}</span></div>`;
+    d.onclick=()=>{const el=$('chart-'+i); if(el)el.scrollIntoView({behavior:'smooth',block:'start'});};
+    w.appendChild(d);
+  });
+}
+
+// ---- 持仓编辑器（只加；删除走图表卡片 ✕）----
+async function renderEditor(){
+  ED_ROWS=[];
+  try{
+    const h=await(await fetch('/api/holdings')).json();
+    if(Array.isArray(h.rows)) ED_ROWS=h.rows;
+  }catch(_){}
+}
+function addRow(){
+  const c=$('e-code').value.trim(), n=$('e-name').value.trim();
+  if(!c){alert('代码不能为空');return;}
+  if(ED_ROWS.some(r=>r.code===c)){alert('代码已存在: '+c);return;}
+  ED_ROWS.push({code:c,name:n});
+  $('e-code').value='';$('e-name').value='';
+  saveAll();
+}
+async function saveAll(){
+  const rows=ED_ROWS.filter(r=>r.code&&r.code.trim());
+  const st=$('status');
+  st.className='status';st.textContent='保存持仓并重算中…';
+  const r=await fetch('/api/holdings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});
+  const j=await r.json();
+  if(j.error){st.className='status err';st.textContent='保存失败: '+j.error;return;}
+  load();
+}
+function deleteStock(code){
+  ED_ROWS=ED_ROWS.filter(r=>r.code!==code);
+  saveAll();
+}
+
+// ---- 图表: 三档情景各一个 sheet (A悲观P25 / B中性P50 / C乐观P75), 标签页切换 ----
+const SCN={
+  'A':{name:'A 悲观',color:'#60a5fa',close:'close_p25',high:'high_p25',low:'low_p25',
+       desc:'悲观档：P25 分位 —— 1/4 路径比这还差'},
+  'B':{name:'B 中性',color:'#e5e7eb',close:'close_p50',high:'high_p50',low:'low_p50',
+       desc:'中性档：P50 中位 —— 最可能落在附近的轨迹'},
+  'C':{name:'C 乐观',color:'#eab308',close:'close_p75',high:'high_p75',low:'low_p75',
+       desc:'乐观档：P75 分位 —— 1/4 路径比这还好'},
+};
+let SCENARIO={}; // code -> 'A'/'B'/'C' (默认 B 中性)
+
+function renderCharts(){
+  const wrap=$('charts'); wrap.innerHTML='';
+  CHARTS.forEach(c=>c.dispose()); CHARTS=[];
+  DATA.forecasts.forEach((f,i)=>{
+    if(!SCENARIO[f.code])SCENARIO[f.code]='B';
+    const d=document.createElement('div');d.className='chart';d.id='chart-'+i;
+    d.innerHTML=`
+      <div class="head">
+        <h3>${esc(f.name)} <span class="cd">${esc(f.code)}</span></h3>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="vtabs">${['A','B','C'].map(k=>
+            `<button data-k="${k}" class="${k===SCENARIO[f.code]?'on':''}"
+              style="${k===SCENARIO[f.code]?'' : 'color:'+SCN[k].color}" title="${SCN[k].desc}">${SCN[k].name}</button>`).join('')}
+          </div>
+          <span class="chart-rm" title="删除该股票">✕</span>
+        </div>
+      </div>
+      <div class="vlabel"></div>
+      <div class="chips">
+        <span class="chip">β <b>${fmt(f.beta)}</b></span>
+        <span class="chip">R² <b>${fmt(f.r2)}</b></span>
+        <span class="chip">σ日 <b>${pct(f.sigma_daily)}</b></span>
+        <span class="chip">σ现/σ长 <b>${fmt(f.sigma_now/f.sigma_daily,2)}×</b></span>
+        <span class="chip">厚尾ν <b>${f.resid_nu>=30?'正态':fmt(f.resid_nu,1)}</b></span>
+        <span class="chip">ATR <b>${pct(f.atr_pct)}</b></span>
+        <span class="chip">RSI14 <b>${fmt(f.trend?.rsi14,0)}</b></span>
+      </div>
+      <div class="cv"></div>
+      <div class="prob"></div>
+      <div class="trend"></div>`;
+    wrap.appendChild(d);
+    d.querySelectorAll('.vtabs button').forEach(b=>{
+      b.onclick=()=>{
+        SCENARIO[f.code]=b.dataset.k;
+        d.querySelectorAll('.vtabs button').forEach(x=>{
+          const on=x===b;
+          x.classList.toggle('on',on);
+          x.style.color=on?'':SCN[x.dataset.k].color;
+        });
+        drawChart(d,f);
+      };
+    });
+    d.querySelector('.chart-rm').onclick=()=>{
+      if(!confirm('删除 '+f.name+' '+f.code+' ?'))return;
+      deleteStock(f.code);
+    };
+    drawChart(d,f);
+  });
+}
+
+function drawChart(card,f){
+  const va=f.variants.find(x=>x.key==='A')||f.variants[0];
+  const scn=SCN[SCENARIO[f.code]]||SCN['B'];
+  card.querySelector('.vlabel').innerHTML=
+    `<b style="color:${scn.color}">${scn.name}</b> · ${scn.desc} · 实线=收盘、虚线=当日最高、点线=当日最低（同分位自洽） · 阴影=P25~P75区间 · 主推模型口径：OU锚定基线+β×大盘+厚尾+涨跌停`;
+  const hist=(f.measured||[]);
+  const histDates=hist.map(r=>r.date.slice(5));
+  const fcDates=va.rows.map(r=>r.date.slice(5));
+  const xData=[...histDates,...fcDates];
+  const HL=histDates.length;              // 历史点数; 预测从 HL-1 (基线) 起笔
+  const pad=n=>Array(n).fill(null);
+  const base=f.baseline_close;
+  const histClose=[...hist.map(r=>+r.close.toFixed(2)),...pad(fcDates.length)];
+  const F=field=>[...pad(HL-1),base,...va.rows.map(r=>+r[field].toFixed(2))]; // 预测线: 接基线
+  // P25~P75 阴影带: stack 底(透明 P25) + 高度(P75-P25)
+  const bandLo=F('close_p25');
+  const bandH=[...pad(HL-1),0,...va.rows.map(r=>+(r.close_p75-r.close_p25).toFixed(2))];
+
+  const cv=card.querySelector('.cv');
+  let cvInst=echarts.getInstanceByDom(cv);
+  if(cvInst)cvInst.dispose();
+  const chart=echarts.init(cv,'dark');
+  CHARTS.push(chart);
+
+  // ±1×ATR 关键位
+  const kl=f.key_levels||[];
+  const up1=kl.find(k=>k[0].includes('+1')), dn1=kl.find(k=>k[0].includes('-1'));
+  const markData=[{yAxis:base,lineStyle:{color:'#6b7280',type:'solid',width:1},
+      label:{formatter:'基线 '+fmt(base),color:'#9ca3af',fontSize:10,position:'insideEndTop'}}];
+  if(up1)markData.push({yAxis:up1[1],lineStyle:{color:'#ef444488',type:'dashed',width:1},
+      label:{formatter:'+1ATR '+fmt(up1[1]),color:'#f87171',fontSize:10,position:'insideEndTop'}});
+  if(dn1)markData.push({yAxis:dn1[1],lineStyle:{color:'#22c55e88',type:'dashed',width:1},
+      label:{formatter:'-1ATR '+fmt(dn1[1]),color:'#4ade80',fontSize:10,position:'insideEndBottom'}});
+
+  const line=(name,field,dash,w,sym)=>({name,type:'line',data:F(field),
+    lineStyle:{width:w,color:scn.color,type:dash||'solid'},
+    symbol:sym?'circle':'none',symbolSize:sym?5:0,itemStyle:{color:scn.color},z:dash?2:4});
+
+  chart.setOption({
+    backgroundColor:'transparent',
+    animationDuration:400,
+    tooltip:{
+      trigger:'axis',backgroundColor:'#1c2230',borderColor:'#2a3140',
+      textStyle:{color:'#e5e7eb',fontSize:12},
+      formatter:ps=>{
+        const idx=ps[0].dataIndex;
+        if(idx<HL-1){ // 纯历史
+          const r=hist[idx];
+          return `<b>${r.date}</b> 历史<br>开 ${fmt(r.open)} 收 ${fmt(r.close)}<br>高 ${fmt(r.high)} 低 ${fmt(r.low)}<br>MA5 ${fmt(r.ma5)} MA20 ${fmt(r.ma20)} MA60 ${fmt(r.ma60)}<br>RSI14 ${fmt(r.rsi14,0)} · 量 ${(r.volume/1e4).toFixed(0)}万`;
+        }
+        if(idx===HL-1)return `<b>${f.baseline_date}</b> 基线<br>收盘 ${fmt(base)}`;
+        const r=va.rows[idx-HL]; // 预测第 idx-HL+1 天
+        return `<b>${r.date}</b> 预测第${idx-HL+1}日 · ${scn.name}<br>`+
+          `<span style="color:${scn.color}">收 ${fmt(r[scn.close])} · 高 ${fmt(r[scn.high])} · 低 ${fmt(r[scn.low])}</span>`;
+      }
+    },
+    legend:{top:0,textStyle:{color:'#8b93a7',fontSize:11},itemWidth:14,itemHeight:8,
+      data:['历史收盘',scn.name+' 收盘','当日最高','当日最低','P25~P75']},
+    grid:{left:52,right:14,top:26,bottom:26},
+    xAxis:{type:'category',data:xData,axisLine:{lineStyle:{color:'#2a3140'}},
+      axisLabel:{color:'#8b93a7',fontSize:10}},
+    yAxis:{scale:true,axisLabel:{color:'#8b93a7',fontSize:11},
+      splitLine:{lineStyle:{color:'#202734'}}},
+    series:[
+      {name:'历史收盘',type:'line',data:histClose,lineStyle:{width:2,color:'#9ca3af'},
+        symbol:'circle',symbolSize:4,itemStyle:{color:'#9ca3af'},z:3},
+      {name:'_bandLo',type:'line',data:bandLo,stack:'band',lineStyle:{opacity:0},
+        symbol:'none',silent:true,legendHoverLink:false,z:1},
+      {name:'P25~P75',type:'line',data:bandH,stack:'band',lineStyle:{opacity:0},
+        areaStyle:{color:'rgba(96,165,250,0.13)'},symbol:'none',silent:true,z:1},
+      line(scn.name+' 收盘',scn.close,'solid',2.5,true),
+      line('当日最高',scn.high,'dashed',1.3,false),
+      line('当日最低',scn.low,'dotted',1.3,false),
+      // 关键位挂在透明 series 上
+      {name:'_levels',type:'line',data:[],lineStyle:{opacity:0},symbol:'none',silent:true,
+        markLine:{symbol:'none',silent:true,data:markData},
+        markArea:{silent:true,itemStyle:{color:'rgba(37,99,235,0.05)'},
+          label:{show:true,color:'#4b5563',fontSize:10,position:'insideTop'},
+          data:[[{name:'预测区间',xAxis:histDates[HL-1]},{xAxis:fcDates[fcDates.length-1]}]]}},
+    ]
+  },{notMerge:true});
+
+  // ---- 概率与技术面: 前 2 格随档位(A/B/C)变化, 其余为主推模型全分布统计 ----
+  const p=va.prob||f.prob||{};
+  const retCls=cls(p.exp_return_pct);
+  const lastRow=va.rows[va.rows.length-1];
+  const scnClose=lastRow?lastRow[scn.close]:null;
+  const scnRet=scnClose==null?null:(scnClose/base-1)*100;
+  const scnRetCls=scnRet==null?'':cls(scnRet);
+  card.querySelector('.prob').innerHTML=`
+    <div class="pc" style="border-color:${scn.color}88"><div class="k">期末收盘（${scn.name}）</div><div class="v" style="color:${scn.color}">${fmt(scnClose)}</div></div>
+    <div class="pc" style="border-color:${scn.color}88"><div class="k">本档收益</div><div class="v ${scnRetCls}">${scnRet==null?'—':(scnRet>=0?'+':'')+fmt(scnRet)+'%'}</div></div>
+    <div style="grid-column:1/-1;font-size:10px;color:var(--tx2);text-align:center;padding-top:2px">— 以下为主推模型全分布统计，不随 A/B/C 档位变化 —</div>
+    <div class="pc"><div class="k">${DAYS}日上涨概率</div><div class="v ${p.p_close_up>=0.5?'up':'dn'}">${pct(p.p_close_up,0)}</div></div>
+    <div class="pc"><div class="k">预期收益（全分布）</div><div class="v ${retCls}">${p.exp_return_pct==null?'—':(p.exp_return_pct>=0?'+':'')+fmt(p.exp_return_pct)+'%'}</div></div>
+    <div class="pc"><div class="k">期末 P25~P75</div><div class="v" style="font-size:12px;line-height:1.6">${fmt(va.period?.final_p25)}~${fmt(va.period?.final_p75)}</div></div>
+    <div class="pc"><div class="k">触及 +1ATR</div><div class="v up">${pct(p.p_touch_up1,0)}</div></div>
+    <div class="pc"><div class="k">触及 -1ATR</div><div class="v dn">${pct(p.p_touch_dn1,0)}</div></div>
+    <div class="pc"><div class="k">平均回撤</div><div class="v dn">${fmt(p.dd_mean_pct)}%</div></div>`;
+  const t=f.trend||{};
+  card.querySelector('.trend').innerHTML=
+    `<span>📈 ${esc(t.trend_text||'')}</span><span>📊 ${esc(t.macd_state||'')} · ${esc(t.macd_hist_state||'')}</span><span>🌡 ${esc(t.rsi_zone||'')}</span><span>〰 ${esc(t.vol_text||'')}</span>`;
+}
+
+// 单一 resize 监听, resize 全部图表 (旧版每张图一个监听且从不解绑)
+let rszT=null;
+window.addEventListener('resize',()=>{
+  clearTimeout(rszT);
+  rszT=setTimeout(()=>{CHARTS.forEach(c=>{if(!c.isDisposed())c.resize();});FEAR_CHARTS.forEach(c=>{if(!c.isDisposed())c.resize();});},120);
+});
+
+loadFear();
+load();
+</script>
+</body>
+</html>
