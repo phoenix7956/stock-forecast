@@ -9,10 +9,22 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::Value;
+use std::sync::OnceLock;
+
+/// 进程内共享的 HTTP client —— 复用连接/TLS 握手（原来每个请求都新建一个）。
+fn client() -> &'static reqwest::blocking::Client {
+    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 stock-forecast/0.1")
+            .build()
+            .expect("构造 http client 失败")
+    })
+}
 
 /// 一根日 K 线（价格全部为前复权价，volume 单位=手）
-#[derive(Debug, Clone, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Bar {
     pub date: String,
     pub open: f64,
@@ -23,12 +35,7 @@ pub struct Bar {
 }
 
 fn http_get(url: &str) -> Result<String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) stock-forecast/0.1")
-        .build()
-        .context("构造 http client 失败")?;
-    let resp = client
+    let resp = client()
         .get(url)
         .send()
         .with_context(|| format!("GET 请求失败: {}", url))?;
@@ -36,7 +43,9 @@ fn http_get(url: &str) -> Result<String> {
     if !status.is_success() {
         bail!("HTTP 状态码异常 {} for {}", status, url);
     }
-    let bytes = resp.bytes().with_context(|| format!("读取响应体失败: {}", url))?;
+    let bytes = resp
+        .bytes()
+        .with_context(|| format!("读取响应体失败: {}", url))?;
     // 接口返回 UTF-8 JSON
     String::from_utf8(bytes.to_vec()).with_context(|| format!("响应不是合法 UTF-8: {}", url))
 }
@@ -48,47 +57,35 @@ fn fetch_sina_day(full: &str, count: usize) -> Result<Vec<Bar>> {
         "https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol={}&scale=240&ma=no&datalen={}",
         full, count
     );
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 stock-forecast/0.1")
-        .default_headers(
-            reqwest::header::HeaderMap::from_iter(
-                [
-                    (
-                        reqwest::header::REFERER,
-                        "https://finance.sina.com.cn".parse().unwrap(),
-                    ),
-                    (
-                        reqwest::header::USER_AGENT,
-                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36".parse().unwrap(),
-                    ),
-                ]
-                .iter()
-                .cloned()
-                .collect::<std::vec::Vec<_>>()
-                .into_iter()
-            ),
-        )
-        .build()
-        .context("构造 http client 失败")?;
-    let text = client
+    let text = client()
         .get(&url)
+        .header(reqwest::header::REFERER, "https://finance.sina.com.cn")
         .send()
         .with_context(|| format!("新浪日K 请求失败: {}", url))?
         .error_for_status()
         .with_context(|| format!("新浪日K HTTP 异常: {}", url))?
         .text()
         .with_context(|| format!("读取新浪日K响应失败: {}", url))?;
-    let arr: Vec<Value> =
-        serde_json::from_str(&text).with_context(|| format!("解析新浪日K JSON 失败: {}...", text.chars().take(200).collect::<String>()))?;
+    let arr: Vec<Value> = serde_json::from_str(&text).with_context(|| {
+        format!(
+            "解析新浪日K JSON 失败: {}...",
+            text.chars().take(200).collect::<String>()
+        )
+    })?;
     let mut bars = Vec::with_capacity(arr.len());
     for r in &arr {
-        let date = r.get("day").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let date = r
+            .get("day")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
         if date.is_empty() {
             continue;
         }
         let p = |k: &str| -> f64 {
-            r.get(k).and_then(|x| x.as_str()).and_then(|s| s.parse::<f64>().ok())
+            r.get(k)
+                .and_then(|x| x.as_str())
+                .and_then(|s| s.parse::<f64>().ok())
                 .or_else(|| r.get(k).and_then(|x| x.as_f64()))
                 .unwrap_or(0.0)
         };
@@ -119,7 +116,10 @@ pub fn map_code(code: &str) -> Result<String> {
     match first {
         '6' | '5' => Ok(format!("sh{}", c)), // 6=沪市股票, 5=沪市基金/ETF (如 588090 科创板ETF)
         '0' | '3' | '1' => Ok(format!("sz{}", c)), // 0/3=深市股票, 1=深市基金/ETF
-        _ => Err(anyhow!("无法识别股票代码 '{}'（只支持 6/5->sh, 0/3/1->sz）", c)),
+        _ => Err(anyhow!(
+            "无法识别股票代码 '{}'（只支持 6/5->sh, 0/3/1->sz）",
+            c
+        )),
     }
 }
 
@@ -140,9 +140,13 @@ fn parse_day_json(text: &str, code: &str) -> Result<Vec<Bar>> {
     let mut bars = Vec::with_capacity(arr.len());
     for row in arr {
         let Some(r) = row.as_array() else { continue };
-        if r.len() < 6 { continue; }
+        if r.len() < 6 {
+            continue;
+        }
         let date = r[0].as_str().unwrap_or("").to_string();
-        if date.is_empty() { continue; }
+        if date.is_empty() {
+            continue;
+        }
         let p = |i: usize| -> f64 {
             r.get(i)
                 .and_then(|x| x.as_str())
@@ -165,27 +169,35 @@ fn parse_day_json(text: &str, code: &str) -> Result<Vec<Bar>> {
 /// 抓取前复权日 K。code 形如 sz300278 / sh600127（也可传裸代码，会自动 map_code）
 pub fn fetch_qfq_day(code: &str, count: usize) -> Result<Vec<Bar>> {
     let full = map_code(code)?;
-    // 主源新浪, 备源腾讯 (WAF 互备)。任一成功即用; 都失败才报。
-    let sina = fetch_sina_day(&full, count);
-    let tencent = (|| -> Result<Vec<Bar>> {
-        let url = format!(
-            "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={},day,,,{},qfq",
-            full, count
-        );
-        let text = http_get(&url)?;
-        Ok(parse_day_json(&text, &full)
-            .with_context(|| format!("解析 {} 腾讯日K失败，接口返回: {}", full, &text[..text.len().min(300)]))?)
-    })();
-    match (sina, tencent) {
-        (Ok(mut b), _) => {
+    // 主源新浪；只有失败才走腾讯备源 (WAF 互备) —— 原来两家每次都同时打。
+    match fetch_sina_day(&full, count) {
+        Ok(mut b) => {
             b.sort_by(|a, c| a.date.cmp(&c.date)); // 升序, 与下游一致
             Ok(b)
         }
-        (Err(_), Ok(mut b)) => {
-            b.sort_by(|a, c| a.date.cmp(&c.date));
-            Ok(b)
+        Err(e1) => {
+            let tencent = (|| -> Result<Vec<Bar>> {
+                let url = format!(
+                    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={},day,,,{},qfq",
+                    full, count
+                );
+                let text = http_get(&url)?;
+                parse_day_json(&text, &full).with_context(|| {
+                    format!(
+                        "解析 {} 腾讯日K失败，接口返回: {}",
+                        full,
+                        &text[..text.len().min(300)]
+                    )
+                })
+            })();
+            match tencent {
+                Ok(mut b) => {
+                    b.sort_by(|a, c| a.date.cmp(&c.date));
+                    Ok(b)
+                }
+                Err(e2) => bail!("{} 日K 双源都失败: 新浪={} | 腾讯={}", full, e1, e2),
+            }
         }
-        (Err(e1), Err(e2)) => bail!("{} 日K 双源都失败: 新浪={} | 腾讯={}", full, e1, e2),
     }
 }
 
@@ -194,71 +206,55 @@ pub fn fetch_index_daily(code: &str, count: usize) -> Result<Vec<Bar>> {
     fetch_qfq_day(code, count)
 }
 
-/// 实时快照：(最新价, 日期时间, 涨跌幅%)
-/// 接口 https://qt.gtimg.cn/q={code} 返回 GBK 文本：
-///   v_sz300278="51~名称~代码~当前价~昨收~...~索引30=时间戳~涨跌额~涨跌幅~..."
-pub fn fetch_spot(code: &str) -> Option<(String, String, f64)> {
-    let full = map_code(code).ok()?;
-    let url = format!("https://qt.gtimg.cn/q={}", full);
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .user_agent("Mozilla/5.0 stock-forecast/0.1")
-        .build()
-        .ok()?;
-    let resp = client.get(url).send().ok()?;
-    if !resp.status().is_success() { return None; }
-    let bytes = resp.bytes().ok()?;
-
-    // GBK -> UTF-8（encoding_rs）；若解出乱码风险，至少不 panic
-    let (text, _, _) = encoding_rs::GBK.decode(&bytes);
-
+fn spot_fields(text: &str) -> Option<Vec<&str>> {
     let start = text.find('"')? + 1;
     let end = text[start..].find('"')? + start;
-    let payload = &text[start..end];
-    let f: Vec<&str> = payload.split('~').collect();
-
-    let price = f.get(3)?.trim().to_string();
-    let ts = f.get(30)?.trim().to_string();
-    // 索引 31 = 涨跌额，索引 32 = 涨跌幅(%)
-    let chg_pct = f.get(32).and_then(|s| s.trim().parse::<f64>().ok()).unwrap_or(0.0);
-    if price.is_empty() { return None; }
-    Some((price, ts, chg_pct))
+    Some(text[start..end].split('~').collect())
 }
 
-/// 用腾讯实时快照合成"当日K线"。
-/// 背景：新浪/腾讯日K接口在盘中到收盘后数小时内不含当天这根K线，
-/// 导致页面时间线总停在昨天。用快照补一根：3=现价 5=今开 6=成交量(手) 30=时间戳 33=最高 34=最低。
-pub fn fetch_spot_bar(code: &str) -> Option<Bar> {
-    let full = map_code(code).ok()?;
-    let url = format!("https://qt.gtimg.cn/q={}", full);
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .user_agent("Mozilla/5.0 stock-forecast/0.1")
-        .build()
-        .ok()?;
-    let resp = client.get(url).send().ok()?;
-    if !resp.status().is_success() { return None; }
-    let bytes = resp.bytes().ok()?;
-    let (text, _, _) = encoding_rs::GBK.decode(&bytes);
-
-    let start = text.find('"')? + 1;
-    let end = text[start..].find('"')? + start;
-    let f: Vec<&str> = text[start..end].split('~').collect();
+fn spot_bar_from(f: &[&str]) -> Option<Bar> {
     let num = |i: usize| f.get(i).and_then(|s| s.trim().parse::<f64>().ok());
-
     let close = num(3)?;
-    if close <= 0.0 { return None; }
-    let ts = f.get(30)?.trim().to_string(); // 形如 20261217150000
-    if ts.len() < 8 { return None; }
-    let date = format!("{}-{}-{}", &ts[0..4], &ts[4..6], &ts[6..8]);
+    if close <= 0.0 {
+        return None;
+    }
+    let ts = f.get(30)?.trim(); // 形如 20261217150000
+    if ts.len() < 8 {
+        return None;
+    }
     Some(Bar {
-        date,
+        date: format!("{}-{}-{}", &ts[0..4], &ts[4..6], &ts[6..8]),
         open: num(5).filter(|v| *v > 0.0).unwrap_or(close),
         close,
         high: num(33).filter(|v| *v > 0.0).unwrap_or(close),
         low: num(34).filter(|v| *v > 0.0).unwrap_or(close),
-        volume: num(6).map(|v| v * 100.0).unwrap_or(0.0), // 手 -> 股，与日K口径一致
+        volume: num(6).map(|v| v * 100.0).unwrap_or(0.0), // 手 -> 股
     })
+}
+
+/// 一次 qt.gtimg.cn 请求，同时得到「实时快照 + 当日 K 线」（原来这两件事各打一次同一个 URL）。
+pub fn fetch_spot_pair(code: &str) -> Option<((String, String, f64), Option<Bar>)> {
+    let full = map_code(code).ok()?;
+    let url = format!("https://qt.gtimg.cn/q={}", full);
+    let resp = client().get(&url).send().ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let bytes = resp.bytes().ok()?;
+    // GBK -> UTF-8（encoding_rs）；若解出乱码风险，至少不 panic
+    let (text, _, _) = encoding_rs::GBK.decode(&bytes);
+    let f = spot_fields(&text)?;
+    let price = f.get(3)?.trim().to_string();
+    let ts = f.get(30)?.trim().to_string();
+    // 索引 31 = 涨跌额，索引 32 = 涨跌幅(%)
+    let chg_pct = f
+        .get(32)
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(0.0);
+    if price.is_empty() {
+        return None;
+    }
+    Some(((price, ts, chg_pct), spot_bar_from(&f)))
 }
 
 #[cfg(test)]

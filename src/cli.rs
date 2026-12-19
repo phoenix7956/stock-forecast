@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::calendar::next_trading_days;
-use crate::data::{fetch_index_daily, fetch_qfq_day, fetch_spot, fetch_spot_bar, map_code, Bar};
+use crate::data::{fetch_index_daily, fetch_qfq_day, fetch_spot_pair, map_code, Bar};
 
 #[derive(Debug, Clone)]
 pub struct Args {
@@ -53,7 +53,7 @@ pub fn parse_args() -> Result<Args> {
     let mut i = 0;
     while i < argv.len() {
         let k = argv[i].as_str();
-        let mut need = |i: &mut usize| -> Result<String> {
+        let need = |i: &mut usize| -> Result<String> {
             *i += 1;
             argv.get(*i)
                 .cloned()
@@ -124,7 +124,9 @@ pub fn load_holdings(path: &PathBuf) -> Result<Vec<Holding>> {
                 .to_string()
         };
         let code = get(i_code);
-        if code.is_empty() { continue; }
+        if code.is_empty() {
+            continue;
+        }
         out.push(Holding {
             code,
             name: get(i_name),
@@ -135,21 +137,29 @@ pub fn load_holdings(path: &PathBuf) -> Result<Vec<Holding>> {
     Ok(out)
 }
 
-/// 把股票写回 csv (固定表头 code,name)。供 Web 端「保存」用。
-/// 本项目只看走势, 不记成本/数量。
+/// 把股票写回 csv。供 Web 端「保存」用。
+/// Web 编辑面板只发 code,name —— 原文件同 code 行的 cost/qty 要原样保留，别把它们抹掉。
 pub fn save_holdings(path: &PathBuf, rows: &[HoldingRow]) -> Result<usize> {
     use std::io::Write;
     std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(".")))
         .with_context(|| format!("创建持仓目录失败: {}", path.display()))?;
+    let old: HashMap<String, (f64, f64)> = load_holdings(path)
+        .map(|v| {
+            v.into_iter()
+                .map(|h| (h.code.clone(), (h.cost, h.qty)))
+                .collect()
+        })
+        .unwrap_or_default();
     let mut f = std::fs::File::create(path)
         .with_context(|| format!("打开持仓文件失败: {}", path.display()))?;
-    writeln!(f, "code,name")?;
+    writeln!(f, "code,name,cost,qty")?;
     for r in rows {
         let code = r.code.trim();
         if code.is_empty() {
             continue; // 空代码跳过, 不算一只票
         }
-        writeln!(f, "{},{}", code, r.name.trim())?;
+        let (cost, qty) = old.get(code).copied().unwrap_or((0.0, 0.0));
+        writeln!(f, "{},{},{},{}", code, r.name.trim(), cost, qty)?;
     }
     Ok(rows.iter().filter(|r| !r.code.trim().is_empty()).count())
 }
@@ -159,7 +169,9 @@ pub fn save_holdings(path: &PathBuf, rows: &[HoldingRow]) -> Result<usize> {
 pub struct Baseline {
     pub date: String,
     pub close: f64,
+    #[allow(dead_code)]
     pub dropped_today: bool,
+    #[allow(dead_code)]
     pub reason: String,
 }
 
@@ -190,7 +202,7 @@ pub fn resolve_baseline(bars: &[Bar], mode: &str) -> Result<Baseline> {
     let now = Local::now();
     let today = now.format("%Y-%m-%d").to_string();
     let last = bars.last().unwrap();
-    let before_close = (now.hour() < 15) || (now.hour() == 15 && now.minute() == 0 && now.second() == 0);
+    let before_close = (now.hour(), now.minute()) < (15, 0);
 
     if last.date == today && before_close {
         let idx = bars.len() - 2;
@@ -201,7 +213,9 @@ pub fn resolve_baseline(bars: &[Bar], mode: &str) -> Result<Baseline> {
             dropped_today: true,
             reason: format!(
                 "最后一根K为今日({})且当前 {}:{:02} 早于15:00，未收盘完整，丢弃改用前一根",
-                today, now.hour(), now.minute()
+                today,
+                now.hour(),
+                now.minute()
             ),
         })
     } else {
@@ -211,7 +225,9 @@ pub fn resolve_baseline(bars: &[Bar], mode: &str) -> Result<Baseline> {
             dropped_today: false,
             reason: format!(
                 "最后一根K为 {}，非当日未收盘数据，直接采用（当前 {}:{:02}）",
-                last.date, now.hour(), now.minute()
+                last.date,
+                now.hour(),
+                now.minute()
             ),
         })
     }
@@ -228,19 +244,27 @@ pub struct StockData {
     pub holding: Option<Holding>,
 }
 
-pub fn load_stock(raw_code: &str, days: usize, baseline_mode: &str, holdings: &HashMap<String, Holding>) -> Result<StockData> {
+pub fn load_stock(
+    raw_code: &str,
+    days: usize,
+    baseline_mode: &str,
+    holdings: &HashMap<String, Holding>,
+) -> Result<StockData> {
     let full_code = map_code(raw_code)?;
-    let mut bars = fetch_qfq_day(raw_code, 320).with_context(|| format!("拉取 {} 日K失败", full_code))?;
+    let mut bars =
+        fetch_qfq_day(raw_code, 320).with_context(|| format!("拉取 {} 日K失败", full_code))?;
+    // 一次快照请求两用：当日 K 线 + 展示用实时快照（原来 fetch_spot_bar/fetch_spot 各打一次同一个 URL）。
+    let spot_pair = fetch_spot_pair(raw_code);
     // 日K接口在盘中/收盘后数小时内不含"今天"这根K线（时间线停在昨天），
     // 用腾讯实时快照补一根今日Bar，让基线锚在最新交易日；日K已含今天则不动。
-    if let Some(today_bar) = fetch_spot_bar(raw_code) {
+    if let Some((_, Some(today_bar))) = &spot_pair {
         if bars.last().map(|b| b.date.as_str()) < Some(today_bar.date.as_str()) {
-            bars.push(today_bar);
+            bars.push(today_bar.clone());
         }
     }
     let baseline = resolve_baseline(&bars, baseline_mode)?;
-    let future_days = next_trading_days(&baseline.date, days);
-    let spot = fetch_spot(raw_code);
+    let future_days = next_trading_days(&baseline.date, days)?;
+    let spot = spot_pair.map(|(q, _)| q);
     let holding = holdings.get(raw_code).cloned();
     Ok(StockData {
         code: raw_code.to_string(),

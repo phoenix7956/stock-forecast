@@ -79,13 +79,25 @@ impl Acc {
         self.up_real += o.up_real;
     }
     fn mae_at(&self, h: usize) -> f64 {
-        if self.cnt[h] == 0 { f64::NAN } else { self.mae[h] / self.cnt[h] as f64 * 100.0 }
+        if self.cnt[h] == 0 {
+            f64::NAN
+        } else {
+            self.mae[h] / self.cnt[h] as f64 * 100.0
+        }
     }
     fn cov_at(&self, h: usize) -> f64 {
-        if self.cnt[h] == 0 { f64::NAN } else { self.cov[h] / self.cnt[h] as f64 * 100.0 }
+        if self.cnt[h] == 0 {
+            f64::NAN
+        } else {
+            self.cov[h] / self.cnt[h] as f64 * 100.0
+        }
     }
     fn naive_at(&self, h: usize) -> f64 {
-        if self.cnt[h] == 0 { f64::NAN } else { self.naive[h] / self.cnt[h] as f64 * 100.0 }
+        if self.cnt[h] == 0 {
+            f64::NAN
+        } else {
+            self.naive[h] / self.cnt[h] as f64 * 100.0
+        }
     }
 }
 
@@ -103,7 +115,16 @@ pub fn run(a: &BtArgs) -> Result<()> {
     );
     println!(
         "{:<8} {:<6} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>7} {:>9}",
-        "代码", "基线数", "MAE@1", "MAE@5", "MAE@10", "覆盖@5", "覆盖@10", "朴素@10", "提升@10", "方向(预/实)"
+        "代码",
+        "基线数",
+        "MAE@1",
+        "MAE@5",
+        "MAE@10",
+        "覆盖@5",
+        "覆盖@10",
+        "朴素@10",
+        "提升@10",
+        "方向(预/实)"
     );
 
     let mut all = Acc::new(a.days);
@@ -157,11 +178,20 @@ pub fn run(a: &BtArgs) -> Result<()> {
                 volr_gamma: a.volr_gamma.unwrap_or(crate::model::VOLR_GAMMA),
                 asym_on: a.asym_on.unwrap_or(crate::model::ASYM_ON),
             };
-            let (_stats, mut sim, _atr) = build_sim_params(code, base_bars, &idx_trunc, s0, a.legacy, win, &cfg);
-            if let Some(w) = a.drift_w { sim.drift_w = w; }
-            if let Some(m) = a.vol_mult { sim.vol_mult = m; }
+            let (_stats, mut sim, _atr) =
+                build_sim_params(code, base_bars, &idx_trunc, s0, a.legacy, win, &cfg);
+            if let Some(w) = a.drift_w {
+                sim.drift_w = w;
+            }
+            if let Some(m) = a.vol_mult {
+                sim.vol_mult = m;
+            }
             let res = simulate_variant(
-                'A', a.mc, a.days, &dates, &sim,
+                'A',
+                a.mc,
+                a.days,
+                &dates,
+                &sim,
                 a.seed.wrapping_add(k as u64 * 131),
             );
 
@@ -175,8 +205,8 @@ pub fn run(a: &BtArgs) -> Result<()> {
                 let row = &res.rows[a.days - 1];
                 conf_rows.push((row.close_p25, row.close_p50, row.close_p75, final_actual));
             }
-            for t in 0..a.days {
-                let act = actual[t].close;
+            for (t, a_bar) in actual.iter().enumerate().take(a.days) {
+                let act = a_bar.close;
                 if act <= 0.0 {
                     continue;
                 }
@@ -315,7 +345,7 @@ pub fn parse(argv: &[String]) -> Result<BtArgs> {
     let mut i = 0;
     while i < argv.len() {
         let k = argv[i].as_str();
-        let mut need = |i: &mut usize| -> Result<String> {
+        let need = |i: &mut usize| -> Result<String> {
             *i += 1;
             argv.get(*i)
                 .cloned()
@@ -324,7 +354,11 @@ pub fn parse(argv: &[String]) -> Result<BtArgs> {
         match k {
             "--codes" => {
                 let v = need(&mut i)?;
-                a.codes = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                a.codes = v
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
             }
             "--days" => a.days = need(&mut i)?.parse().context("--days 需为整数")?,
             "--mc" => a.mc = need(&mut i)?.parse().context("--mc 需为整数")?,
@@ -332,7 +366,9 @@ pub fn parse(argv: &[String]) -> Result<BtArgs> {
             "--step" => a.step = need(&mut i)?.parse().context("--step 需为整数")?,
             "--seed" => a.seed = need(&mut i)?.parse().context("--seed 需为整数")?,
             "--drift-w" => a.drift_w = Some(need(&mut i)?.parse().context("--drift-w 需为小数")?),
-            "--vol-mult" => a.vol_mult = Some(need(&mut i)?.parse().context("--vol-mult 需为小数")?),
+            "--vol-mult" => {
+                a.vol_mult = Some(need(&mut i)?.parse().context("--vol-mult 需为小数")?)
+            }
             "--window" => a.window = Some(need(&mut i)?.parse().context("--window 需为整数")?),
             "--vol-model" => {
                 a.vol_model = match need(&mut i)?.as_str() {
@@ -341,7 +377,9 @@ pub fn parse(argv: &[String]) -> Result<BtArgs> {
                     other => anyhow::bail!("--vol-model 只支持 garch/ewma: {}", other),
                 }
             }
-            "--volr-gamma" => a.volr_gamma = Some(need(&mut i)?.parse().context("--volr-gamma 需为小数")?),
+            "--volr-gamma" => {
+                a.volr_gamma = Some(need(&mut i)?.parse().context("--volr-gamma 需为小数")?)
+            }
             "--asym" => a.asym_on = Some(true),
             "--conformal" => a.conformal = true,
             "--legacy" => a.legacy = true,

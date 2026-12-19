@@ -1555,7 +1555,7 @@ pub fn trend_state(measured: &[MeasuredRow], atr_pct: f64) -> TrendState {
         Some(r) if r >= 60.0 => "偏强（60<=RSI<70）".to_string(),
         Some(r) if r >= 40.0 => "中性（40<=RSI<60）".to_string(),
         Some(r) if r >= 30.0 => "偏弱（30<=RSI<40）".to_string(),
-        Some(r) => "超卖（RSI<30）".to_string(),
+        Some(_r) => "超卖（RSI<30）".to_string(),
         None => "RSI 数据不足".to_string(),
     };
     let trend_text = match (above_ma20, above_ma60) {

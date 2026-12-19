@@ -51,24 +51,14 @@ pub struct ReportItem {
 
 /// CSV 明细：(股票代码, 日期, 类型[实测/预测], 开, 高, 低, 收, P25, P50, P75)
 pub fn write_csv(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Result<PathBuf> {
-    std::fs::create_dir_all(dir)
-        .with_context(|| format!("创建输出目录失败: {}", dir.display()))?;
+    std::fs::create_dir_all(dir).with_context(|| format!("创建输出目录失败: {}", dir.display()))?;
     let stem = meta.baseline_date.replace('-', "");
     let path = dir.join(format!("forecast_{}.csv", stem));
 
     let mut wtr = csv::Writer::from_path(&path)
         .with_context(|| format!("打开 CSV 写入失败: {}", path.display()))?;
     wtr.write_record([
-        "code",
-        "date",
-        "type",
-        "open",
-        "high",
-        "low",
-        "close",
-        "p25",
-        "p50",
-        "p75",
+        "code", "date", "type", "open", "high", "low", "close", "p25", "p50", "p75",
     ])?;
 
     for it in items {
@@ -136,8 +126,7 @@ pub fn write_csv(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Result<
 // ---------------------------------------------------------------------------
 
 pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Result<PathBuf> {
-    std::fs::create_dir_all(dir)
-        .with_context(|| format!("创建输出目录失败: {}", dir.display()))?;
+    std::fs::create_dir_all(dir).with_context(|| format!("创建输出目录失败: {}", dir.display()))?;
     let stem = meta.baseline_date.replace('-', "");
     let path = dir.join(format!("forecast_{}.md", stem));
 
@@ -179,7 +168,10 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
         "- A：μ20 漂移（OU 目标 = 最近 20 日收盘均值）+ β×指数收益 + 残差 —— 主表用此变体"
     );
     let _ = writeln!(md, "- B：零漂移（OU 目标 = 基线收盘 S）+ β×指数收益 + 残差");
-    let _ = writeln!(md, "- C：零漂移（无 OU 项）+ 指数随机游走 + β×指数收益 + 残差");
+    let _ = writeln!(
+        md,
+        "- C：零漂移（无 OU 项）+ 指数随机游走 + β×指数收益 + 残差"
+    );
     let _ = writeln!(md);
 
     // ② 持仓汇总表
@@ -207,14 +199,14 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
                 total_cost += cb;
                 let _ = writeln!(
                     md,
-                    "| {} | {} | {} | {} | {} | {} | {} |",
+                    "| {} | {} | {} | {} | {} | {} | {:+.2}% |",
                     f.code,
                     f.name,
                     qty as i64,
                     fmt_f(cost, 3),
                     fmt_f(f.baseline_close, 3),
                     fmt_f(mv, 0),
-                    format!("{:+.2}%", pnl)
+                    pnl
                 );
             }
             None => {
@@ -231,9 +223,9 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
     if total_cost != 0.0 {
         let _ = writeln!(
             md,
-            "| **合计** |  |  |  |  | **{}** | **{}%** |",
+            "| **合计** |  |  |  |  | **{}** | **{:+.2}%** |",
             fmt_f(total_mv, 0),
-            format!("{:+.2}", (total_mv / total_cost - 1.0) * 100.0)
+            (total_mv / total_cost - 1.0) * 100.0
         );
     }
     let _ = writeln!(md);
@@ -270,7 +262,11 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
         let _ = writeln!(md);
 
         // 实测表
-        let _ = writeln!(md, "**实测（最近 {} 个交易日，日期全部 ≤ 基线日）**", f.measured.len());
+        let _ = writeln!(
+            md,
+            "**实测（最近 {} 个交易日，日期全部 ≤ 基线日）**",
+            f.measured.len()
+        );
         let _ = writeln!(md);
         let _ = writeln!(
             md,
@@ -343,11 +339,7 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
             "| 区间最低价 均值 | {} |",
             fmt_f(main.period.low_mean, 3)
         );
-        let _ = writeln!(
-            md,
-            "| 区间最低价 P25 | {} |",
-            fmt_f(main.period.low_p25, 3)
-        );
+        let _ = writeln!(md, "| 区间最低价 P25 | {} |", fmt_f(main.period.low_p25, 3));
         let _ = writeln!(
             md,
             "| 区间最高价 均值 | {} |",
@@ -358,21 +350,9 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
             "| 区间最高价 P75 | {} |",
             fmt_f(main.period.high_p75, 3)
         );
-        let _ = writeln!(
-            md,
-            "| 期末收盘 P25 | {} |",
-            fmt_f(main.period.final_p25, 3)
-        );
-        let _ = writeln!(
-            md,
-            "| 期末收盘 P50 | {} |",
-            fmt_f(main.period.final_p50, 3)
-        );
-        let _ = writeln!(
-            md,
-            "| 期末收盘 P75 | {} |",
-            fmt_f(main.period.final_p75, 3)
-        );
+        let _ = writeln!(md, "| 期末收盘 P25 | {} |", fmt_f(main.period.final_p25, 3));
+        let _ = writeln!(md, "| 期末收盘 P50 | {} |", fmt_f(main.period.final_p50, 3));
+        let _ = writeln!(md, "| 期末收盘 P75 | {} |", fmt_f(main.period.final_p75, 3));
         let _ = writeln!(md);
 
         // 关键位
@@ -386,13 +366,7 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
             } else {
                 0.0
             };
-            let _ = writeln!(
-                md,
-                "| {} | {} | {} |",
-                label,
-                fmt_f(*px, 3),
-                format!("{:+.2}%", pct)
-            );
+            let _ = writeln!(md, "| {} | {} | {:+.2}% |", label, fmt_f(*px, 3), pct);
         }
         let _ = writeln!(md);
 
@@ -433,7 +407,10 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
     let _ = writeln!(md);
     let _ = writeln!(md, "**逐日期末收盘 P50 三变体对比**");
     let _ = writeln!(md);
-    let _ = writeln!(md, "| 代码 | 交易日 | A 收盘 P50 | B 收盘 P50 | C 收盘 P50 |");
+    let _ = writeln!(
+        md,
+        "| 代码 | 交易日 | A 收盘 P50 | B 收盘 P50 | C 收盘 P50 |"
+    );
     let _ = writeln!(md, "| --- | --- | ---: | ---: | ---: |");
     for it in items {
         let f = &it.forecast;
@@ -528,11 +505,9 @@ pub fn write_markdown(dir: &Path, meta: &ReportMeta, items: &[ReportItem]) -> Re
         "> 本报告为量化模型输出，不构成投资建议。关键位（±ATR）是模型口径下的观察区间，不是买卖指令。"
     );
 
-    std::fs::write(&path, md)
-        .with_context(|| format!("写入 Markdown 失败: {}", path.display()))?;
+    std::fs::write(&path, md).with_context(|| format!("写入 Markdown 失败: {}", path.display()))?;
     Ok(path)
 }
-
 
 // ---------------------------------------------------------------------------
 // 分析层：技术面判读 / 路径概率表 / 预测解读 / 组合结论
@@ -544,30 +519,50 @@ fn pct(v: f64) -> String {
     format!("{:.1}%", v * 100.0)
 }
 
-fn ppct(v: f64) -> String {
-    format!("{:.1}%", v)
-}
-
 /// 基线日技术面判读
 fn write_trend_read(md: &mut String, f: &crate::model::StockForecast) {
     let t: &TrendState = &f.trend;
     let _ = writeln!(md, "**基线日技术面判读（{}）**", f.baseline_date);
     let _ = writeln!(md);
-    let _ = writeln!(md, "- 均线结构：{}；MA5={}，MA20={}，MA60={}", t.trend_text,
-        fmt_opt(t.ma5, 3), fmt_opt(t.ma20, 3), fmt_opt(t.ma60, 3));
-    let _ = writeln!(md, "- 动能：{}，{}；DIF={}，DEA={}，MACD柱={}",
-        t.macd_state, t.macd_hist_state,
-        fmt_opt(t.dif, 4), fmt_opt(t.dea, 4), fmt_opt(t.hist, 4));
-    let _ = writeln!(md, "- 摆动：{}；RSI14={}（{}）；近20日涨跌={}",
-        t.vol_text, fmt_opt(t.rsi14, 2), t.rsi_zone,
-        match t.ret20 { Some(v) => format!("{:+.2}%", v * 100.0), None => "-".to_string() });
+    let _ = writeln!(
+        md,
+        "- 均线结构：{}；MA5={}，MA20={}，MA60={}",
+        t.trend_text,
+        fmt_opt(t.ma5, 3),
+        fmt_opt(t.ma20, 3),
+        fmt_opt(t.ma60, 3)
+    );
+    let _ = writeln!(
+        md,
+        "- 动能：{}，{}；DIF={}，DEA={}，MACD柱={}",
+        t.macd_state,
+        t.macd_hist_state,
+        fmt_opt(t.dif, 4),
+        fmt_opt(t.dea, 4),
+        fmt_opt(t.hist, 4)
+    );
+    let _ = writeln!(
+        md,
+        "- 摆动：{}；RSI14={}（{}）；近20日涨跌={}",
+        t.vol_text,
+        fmt_opt(t.rsi14, 2),
+        t.rsi_zone,
+        match t.ret20 {
+            Some(v) => format!("{:+.2}%", v * 100.0),
+            None => "-".to_string(),
+        }
+    );
     if let (Some(r20), Some(r60)) = (t.above_ma20, t.above_ma60) {
-        let _ = writeln!(md, "- 位置判定：{}", match (r20, r60) {
-            (true, true) => "多头位置（价在 MA20、MA60 之上）",
-            (false, false) => "空头位置（价在 MA20、MA60 之下）",
-            (true, false) => "反弹未确认（站上 MA20 但仍在 MA60 之下）",
-            _ => "中期压制（跌破 MA20 但仍在 MA60 之上）",
-        });
+        let _ = writeln!(
+            md,
+            "- 位置判定：{}",
+            match (r20, r60) {
+                (true, true) => "多头位置（价在 MA20、MA60 之上）",
+                (false, false) => "空头位置（价在 MA20、MA60 之下）",
+                (true, false) => "反弹未确认（站上 MA20 但仍在 MA60 之下）",
+                _ => "中期压制（跌破 MA20 但仍在 MA60 之上）",
+            }
+        );
     }
     let _ = writeln!(md);
 }
@@ -575,36 +570,73 @@ fn write_trend_read(md: &mut String, f: &crate::model::StockForecast) {
 /// 路径概率表（分析核心）
 fn write_prob_table(md: &mut String, f: &crate::model::StockForecast, meta: &ReportMeta) {
     let p: &ProbStats = &f.prob;
-    let _ = writeln!(md, "**路径概率（{} 条蒙特卡洛路径逐条计数，非正态近似）**", meta.mc_paths);
+    let _ = writeln!(
+        md,
+        "**路径概率（{} 条蒙特卡洛路径逐条计数，非正态近似）**",
+        meta.mc_paths
+    );
     let _ = writeln!(md);
     let _ = writeln!(md, "| 指标 | 概率 | 含义 |");
     let _ = writeln!(md, "| --- | ---: | --- |");
-    let _ = writeln!(md, "| 期末收盘 > 基线收盘 {} | {} | 10 日后收在基线之上的概率 |",
-        fmt_f(f.baseline_close, 3), pct(p.p_close_up));
-    let _ = writeln!(md, "| 期末收盘 < 基线收盘 {} | {} | 10 日后收在基线之下的概率 |",
-        fmt_f(f.baseline_close, 3), pct(p.p_close_down));
-    let _ = writeln!(md, "| 10 日内最高曾触及 S+1×ATR | {} | 上方第一压力被测试的概率 |",
-        pct(p.p_touch_up1));
-    let _ = writeln!(md, "| 10 日内最高曾触及 S+2×ATR | {} | 上方第二压力被测试的概率 |",
-        pct(p.p_touch_up2));
-    let _ = writeln!(md, "| 10 日内最低曾跌破 S-1×ATR | {} | 下方第一支撑被测试的概率 |",
-        pct(p.p_touch_dn1));
-    let _ = writeln!(md, "| 10 日内最低曾跌破 S-2×ATR | {} | 下方第二支撑被测试的概率 |",
-        pct(p.p_touch_dn2));
-    let _ = writeln!(md, "| 期末收盘 > S+1×ATR | {} | 10 日后强势收在第一压力之上的概率 |",
-        pct(p.p_final_up1));
-    let _ = writeln!(md, "| 期末收盘 < S-1×ATR | {} | 10 日后弱势收在第一支撑之下的概率 |",
-        pct(p.p_final_dn1));
+    let _ = writeln!(
+        md,
+        "| 期末收盘 > 基线收盘 {} | {} | 10 日后收在基线之上的概率 |",
+        fmt_f(f.baseline_close, 3),
+        pct(p.p_close_up)
+    );
+    let _ = writeln!(
+        md,
+        "| 期末收盘 < 基线收盘 {} | {} | 10 日后收在基线之下的概率 |",
+        fmt_f(f.baseline_close, 3),
+        pct(p.p_close_down)
+    );
+    let _ = writeln!(
+        md,
+        "| 10 日内最高曾触及 S+1×ATR | {} | 上方第一压力被测试的概率 |",
+        pct(p.p_touch_up1)
+    );
+    let _ = writeln!(
+        md,
+        "| 10 日内最高曾触及 S+2×ATR | {} | 上方第二压力被测试的概率 |",
+        pct(p.p_touch_up2)
+    );
+    let _ = writeln!(
+        md,
+        "| 10 日内最低曾跌破 S-1×ATR | {} | 下方第一支撑被测试的概率 |",
+        pct(p.p_touch_dn1)
+    );
+    let _ = writeln!(
+        md,
+        "| 10 日内最低曾跌破 S-2×ATR | {} | 下方第二支撑被测试的概率 |",
+        pct(p.p_touch_dn2)
+    );
+    let _ = writeln!(
+        md,
+        "| 期末收盘 > S+1×ATR | {} | 10 日后强势收在第一压力之上的概率 |",
+        pct(p.p_final_up1)
+    );
+    let _ = writeln!(
+        md,
+        "| 期末收盘 < S-1×ATR | {} | 10 日后弱势收在第一支撑之下的概率 |",
+        pct(p.p_final_dn1)
+    );
     let _ = writeln!(md);
-    let _ = writeln!(md, "- 期末收盘期望 **{}**（相对基线 **{:+.2}%**）",
-        fmt_f(p.exp_final, 3), p.exp_return_pct);
-    let _ = writeln!(md, "- 10 日内最大回撤：均值 **{:+.2}%**，P25 **{:+.2}%**（P25 = 较差 25% 情形的回撤水平）",
-        p.dd_mean_pct, p.dd_p25_pct);
+    let _ = writeln!(
+        md,
+        "- 期末收盘期望 **{}**（相对基线 **{:+.2}%**）",
+        fmt_f(p.exp_final, 3),
+        p.exp_return_pct
+    );
+    let _ = writeln!(
+        md,
+        "- 10 日内最大回撤：均值 **{:+.2}%**，P25 **{:+.2}%**（P25 = 较差 25% 情形的回撤水平）",
+        p.dd_mean_pct, p.dd_p25_pct
+    );
     let _ = writeln!(md);
 }
 
 /// 单只股票的预测解读（结论层）
-fn write_reading(md: &mut String, f: &crate::model::StockForecast, meta: &ReportMeta) {
+fn write_reading(md: &mut String, f: &crate::model::StockForecast, _meta: &ReportMeta) {
     let p = &f.prob;
     let t = &f.trend;
     let _ = writeln!(md, "**预测解读**");
@@ -618,8 +650,12 @@ fn write_reading(md: &mut String, f: &crate::model::StockForecast, meta: &Report
     } else {
         "中性震荡"
     };
-    let _ = writeln!(md, "- **方向**：{bias}。期末收盘高于基线的概率 **{}**，低于基线 **{}**。",
-        pct(p.p_close_up), pct(p.p_close_down));
+    let _ = writeln!(
+        md,
+        "- **方向**：{bias}。期末收盘高于基线的概率 **{}**，低于基线 **{}**。",
+        pct(p.p_close_up),
+        pct(p.p_close_down)
+    );
 
     // 与技术面交叉验证（技术面方向 vs 模型方向，冲突要如实指出）
     let tech_bias = match (t.above_ma20, t.above_ma60) {
@@ -648,21 +684,35 @@ fn write_reading(md: &mut String, f: &crate::model::StockForecast, meta: &Report
         fmt_f(f.variants[0].period.high_mean, 3),
         fmt_f(f.variants[0].period.low_mean, 3),
         pct(p.p_touch_dn1), pct(p.p_touch_up1));
-    let _ = writeln!(md, "- **风险刻度**：期望回撤 {}，较差 25% 情形的回撤 {}。以 {} 元的持仓成本计，10 日内触达成本价的概率需看下方支撑是否有效。",
-        format!("{:+.2}%", p.dd_mean_pct), format!("{:+.2}%", p.dd_p25_pct),
+    let _ = writeln!(md, "- **风险刻度**：期望回撤 {:+.2}%，较差 25% 情形的回撤 {:+.2}%。以 {} 元的持仓成本计，10 日内触达成本价的概率需看下方支撑是否有效。",
+        p.dd_mean_pct, p.dd_p25_pct,
         match f.holding { Some((c, _)) => fmt_f(c, 3), None => "-".to_string() });
     let _ = writeln!(md);
 
     // 观察/行动条件
-    let up = f.key_levels.iter().find(|(l, _)| l.starts_with("S+1")).map(|(_, v)| *v).unwrap_or(f.baseline_close);
-    let dn = f.key_levels.iter().find(|(l, _)| l.starts_with("S-1")).map(|(_, v)| *v).unwrap_or(f.baseline_close);
+    let up = f
+        .key_levels
+        .iter()
+        .find(|(l, _)| l.starts_with("S+1"))
+        .map(|(_, v)| *v)
+        .unwrap_or(f.baseline_close);
+    let dn = f
+        .key_levels
+        .iter()
+        .find(|(l, _)| l.starts_with("S-1"))
+        .map(|(_, v)| *v)
+        .unwrap_or(f.baseline_close);
     let _ = writeln!(md, "- **观察条件**：站上 {} 并放量 = 上方压力被吸收（触及概率 {}）；跌破 {} = 下方支撑失守（跌破概率 {}）。",
         fmt_f(up, 3), pct(p.p_touch_up1), fmt_f(dn, 3), pct(p.p_touch_dn1));
 
     // 预测兑现度对照（基线日之后的真实走势）
     if f.latest_date > f.baseline_date {
         let chg = (f.latest_close / f.baseline_close - 1.0) * 100.0;
-        let d1 = f.variants[0].rows.first().map(|r| r.close_p50).unwrap_or(f.baseline_close);
+        let d1 = f.variants[0]
+            .rows
+            .first()
+            .map(|r| r.close_p50)
+            .unwrap_or(f.baseline_close);
         let _ = writeln!(md, "- **兑现度对照**：{} 实际收盘 {}（{:+.2}%），变体 A 首日 P50 为 {}，模型与实际的偏离 **{:+.2}%**。",
             f.latest_date, fmt_f(f.latest_close, 3), chg, fmt_f(d1, 3),
             (f.latest_close / d1 - 1.0) * 100.0);
@@ -678,14 +728,19 @@ fn write_portfolio_conclusion(md: &mut String, items: &[ReportItem]) {
     // 按期末收盘期望收益排序
     let mut ranked: Vec<&ReportItem> = items.iter().collect();
     ranked.sort_by(|a, b| {
-        b.forecast.prob.exp_return_pct
+        b.forecast
+            .prob
+            .exp_return_pct
             .partial_cmp(&a.forecast.prob.exp_return_pct)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
     let _ = writeln!(md, "**按模型期末收益期望排序（变体 A）**");
     let _ = writeln!(md);
-    let _ = writeln!(md, "| 排名 | 代码 | 名称 | 期末收益期望 | 收在基线之上概率 | 期望回撤 | 判定 |");
+    let _ = writeln!(
+        md,
+        "| 排名 | 代码 | 名称 | 期末收益期望 | 收在基线之上概率 | 期望回撤 | 判定 |"
+    );
     let _ = writeln!(md, "| ---: | --- | --- | ---: | ---: | ---: | --- |");
     for (i, it) in ranked.iter().enumerate() {
         let f = &it.forecast;
@@ -696,9 +751,17 @@ fn write_portfolio_conclusion(md: &mut String, items: &[ReportItem]) {
         } else {
             "中性（方向未定）"
         };
-        let _ = writeln!(md, "| {} | {} | {} | {:+.2}% | {} | {:+.2}% | {} |",
-            i + 1, f.code, f.name, f.prob.exp_return_pct,
-            pct(f.prob.p_close_up), f.prob.dd_mean_pct, judge);
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} | {:+.2}% | {} | {:+.2}% | {} |",
+            i + 1,
+            f.code,
+            f.name,
+            f.prob.exp_return_pct,
+            pct(f.prob.p_close_up),
+            f.prob.dd_mean_pct,
+            judge
+        );
     }
     let _ = writeln!(md);
 

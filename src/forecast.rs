@@ -1,27 +1,8 @@
 //! Web 服务共用的「持仓全量预测」聚合 + 缓存。
 //! lib (CLI 复用) 与 bin server 都从这一份拿, 避免抄第二份。
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
-use tokio::sync::RwLock;
-
 use crate::cli::{holdings_map, load_holdings, load_index, load_stock, StockData};
 use crate::model::{build_forecast, StockForecast};
-
-#[derive(Default, Clone)]
-pub struct ForecastCache {
-    inner: Arc<RwLock<HashMap<String, StockForecast>>>,
-}
-
-impl ForecastCache {
-    pub fn get(&self, key: &str) -> Option<StockForecast> {
-        self.inner.blocking_read().get(key).cloned()
-    }
-    pub fn put(&self, key: String, f: StockForecast) {
-        self.inner.blocking_write().insert(key, f);
-    }
-}
 
 #[derive(serde::Serialize)]
 pub struct ForecastMeta {

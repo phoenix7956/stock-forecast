@@ -8,6 +8,7 @@
 //!   - 本表**不含**「调休上班的周六/周日」（调休上班日 A 股依然休市，
 //!     实际调休只影响上班不改变股市休市，故此处无需处理）。
 
+use anyhow::{Context, Result};
 use chrono::{Datelike, Duration, NaiveDate};
 
 /// 2026/2027 中国大陆 A 股休市日（不含周末）
@@ -69,11 +70,9 @@ pub fn is_trading_day(d: &NaiveDate) -> bool {
 
 /// 从 last_close_date（最后一根 K 的日期，YYYY-MM-DD）之后，输出未来 n 个交易日。
 /// last_close_date 当天不计入（它是已收盘的基线日）。
-pub fn next_trading_days(last_close_date: &str, n: usize) -> Vec<String> {
-    let base = match NaiveDate::parse_from_str(last_close_date, "%Y-%m-%d") {
-        Ok(d) => d,
-        Err(e) => panic!("last_close_date 非法: {} ({})", last_close_date, e),
-    };
+pub fn next_trading_days(last_close_date: &str, n: usize) -> Result<Vec<String>> {
+    let base = NaiveDate::parse_from_str(last_close_date, "%Y-%m-%d")
+        .with_context(|| format!("last_close_date 非法: {}", last_close_date))?;
     let mut out = Vec::with_capacity(n);
     let mut cur = base;
     while out.len() < n {
@@ -82,7 +81,7 @@ pub fn next_trading_days(last_close_date: &str, n: usize) -> Vec<String> {
             out.push(cur.format("%Y-%m-%d").to_string());
         }
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -92,13 +91,13 @@ mod tests {
     #[test]
     fn skips_weekend_and_holidays() {
         // 2026-12-03 是周四，之后 10 个交易日
-        let d = next_trading_days("2026-12-02", 10);
+        let d = next_trading_days("2026-12-02", 10).unwrap();
         assert_eq!(d[0], "2026-12-03");
         assert_eq!(d[1], "2026-12-04");
         assert_eq!(d[2], "2026-12-07"); // 跳过周末
         assert_eq!(d.len(), 10);
         // 国庆休市
-        let g = next_trading_days("2026-09-30", 3);
+        let g = next_trading_days("2026-09-30", 3).unwrap();
         assert_eq!(g[0], "2026-10-08");
     }
 }
